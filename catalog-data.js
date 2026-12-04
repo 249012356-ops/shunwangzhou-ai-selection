@@ -11558,10 +11558,10 @@ window.SITE_DATA = {
    "fresh": true
   }
  ],
- "build": "20261204095638",
+ "build": "20261204110533",
  "site": {
   "title": "AI视频素材库（每天更新）",
-  "subtitle": "舜望舟AI精选",
+  "subtitle": "SUNWARD AI 精选",
   "description": "灰豚 AI视频榜高赞素材，按类目分类整理，可在线播放。",
   "qr": {
    "img": "",

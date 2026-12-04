@@ -6,7 +6,7 @@
 <title>AI视频素材库</title>
 <meta name="description" content="灰豚 AI视频榜素材，按类目整理，可在线播放。">
 <meta name="theme-color" content="#0c0e13">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23ff5c85'/%3E%3Cpath d='M12.5 10v12l10-6z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="icon" type="image/png" href="sunward-logo.png">
 <!--
   本页面的代码为本项目独立编写。
   页面内的线性图标取自 Feather Icons（https://feathericons.com），遵循其 MIT 许可：
@@ -71,11 +71,7 @@
     border-bottom:1px solid var(--hair);
   }
   .hdr-in{max-width:var(--wide);margin:0 auto;min-height:var(--hdr);padding:8px var(--pad);display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-  .mark{
-    width:36px;height:36px;border-radius:11px;flex:none;color:#fff;
-    background:linear-gradient(140deg,var(--rose),var(--sky));
-    display:grid;place-items:center;box-shadow:0 6px 18px rgba(255,92,133,.28);
-  }
+  .mark{display:block;width:36px;height:36px;border-radius:11px;flex:none;object-fit:contain}
   .titles{min-width:0}
   .titles h1{margin:0;font-size:16px;font-weight:650;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .titles p{margin:1px 0 0;font-size:12px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -353,7 +349,7 @@
 
 <header class="hdr" id="hdr">
   <div class="hdr-in">
-    <div class="mark" aria-hidden="true"><svg class="i" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg></div>
+    <img class="mark" src="sunward-logo.png" alt="" width="36" height="36">
     <div class="titles">
       <h1 id="title">AI视频素材库</h1>
       <p id="tagline"></p>
