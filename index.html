@@ -116,6 +116,20 @@
   .tab[aria-current="true"]{color:var(--ink);background:var(--raise);border-color:#39404f;font-weight:600}
   .tab small{flex:none;font-size:11px;color:var(--ink3);font-variant-numeric:tabular-nums}
   .tab[aria-current="true"] small{color:var(--rose2)}
+  .category-row{display:flex;align-items:stretch;gap:2px}
+  .category-row .tab{flex:1}
+  .category-children{display:grid;gap:3px;margin:3px 0 2px 8px;padding-left:5px;border-left:1px solid var(--hair)}
+  .branch-toggle{
+    display:grid;place-items:center;flex:none;width:22px;padding:0;
+    border:1px solid transparent;border-radius:7px;background:none;color:var(--ink2);
+  }
+  .branch-toggle:hover,.branch-toggle[aria-expanded="true"]{background:var(--raise);color:var(--ink)}
+  .branch-toggle .i{width:12px;height:12px;transform:rotate(-90deg);transition:transform .15s}
+  .branch-toggle[aria-expanded="true"] .i{transform:none}
+  @media (max-width:760px){
+    .category-children{margin-left:3px;padding-left:2px}
+    .branch-toggle{width:18px}
+  }
 
   /* ▸ 搜索 / 排序工具条：宽屏时吸顶，手机上随页面滚走 */
   .tools{background:rgba(12,14,19,.72);border-bottom:1px solid var(--hair)}
@@ -158,6 +172,7 @@
   .catalog{padding-bottom:100px}
   .group{padding:22px 0 10px;scroll-margin-top:calc(var(--hdr) + var(--bar) + 14px)}
   .group + .group{border-top:1px solid #171a21}
+  .group-empty{margin:0;padding:12px 0 22px;color:var(--ink2);font-size:13px}
   .group-bar{display:flex;align-items:center;gap:10px;margin-bottom:14px}
   .group-bar h2{margin:0;font-size:18px;font-weight:650}
   .pill{padding:2px 9px;border-radius:999px;background:var(--raise);font-size:12px;color:var(--ink2);font-variant-numeric:tabular-nums}
@@ -467,7 +482,10 @@
   const state = { keyword: '', order: 'rank', onlyNew: false };
   let groups = [];        // 按类目分好的全部素材
   let visible = [];       // 当前画在页面上的卡片，详情弹层按这个顺序前后翻
-  let activeName = null;  // 正在看哪个类目
+  const categoryById = new Map();
+  const expandedCategories = new Set();
+  let selectedSubcategory = null;
+  let activeCategoryId = null;
   let cursor = -1;        // 弹层里显示的是 visible 的第几条
 
   /* ▸ 基础工具 */
@@ -607,83 +625,134 @@
     try { sessionStorage.setItem(FOLD_KEY, JSON.stringify([...folded])); } catch (e) { /* 隐私模式等场景下存不了，忽略 */ }
   }
 
-  function section(g, gi, items, at) {
-    const node = el('section', { class: 'group', id: 'g' + gi, 'data-name': g.name });
-    if (folded.has(g.name)) node.classList.add('off');
-    const toggle = el('button', { class: 'fold', type: 'button', 'aria-label': '收起或展开' + g.name }, [icon('down')]);
-    toggle.addEventListener('click', () => {
-      node.classList.toggle('off');
-      if (node.classList.contains('off')) folded.add(g.name); else folded.delete(g.name);
-      saveFolded();
-    });
+  function section(group, items, at, filtered) {
+    const node = el('section', { class: 'group', id: group.target, 'data-category-id': group.id });
+    const foldKey = group.root ? group.name : group.id;
+    let toggle = null;
+    if (items.length) {
+      if (folded.has(foldKey)) node.classList.add('off');
+      toggle = el('button', { class: 'fold', type: 'button', 'aria-label': '收起或展开' + group.name }, [icon('down')]);
+      toggle.addEventListener('click', () => {
+        node.classList.toggle('off');
+        if (node.classList.contains('off')) folded.add(foldKey); else folded.delete(foldKey);
+        saveFolded();
+      });
+    }
     node.append(
       el('div', { class: 'group-bar' }, [
-        el('h2', { text: g.name }),
-        el('span', { class: 'pill', text: items.length + ' 条' }),
+        el('h2', { text: group.name }),
+        group.loaded ? el('span', { class: 'pill', text: items.length + ' 条' }) : null,
         el('span', { class: 'gap' }),
         el('a', { class: 'ghost', href: huitunEntry(), target: '_blank', rel: 'noopener' }, ['在灰豚查看', icon('out')]),
         toggle
       ]),
-      el('div', { class: 'cards' }, items.map((it, i) => material(it, at + i)))
+      items.length ? el('div', { class: 'cards' }, items.map((item, index) => material(item, at + index))) :
+        el('p', { class: 'group-empty', text: !group.loaded ? '该子类目的榜单待同步' : (filtered ? '没有符合筛选条件的素材' : '该类目当天暂无素材') })
     );
     return node;
   }
 
-  function paintTabs(shown) {
-    if (activeName !== null && !shown.some(group => group.name === activeName)) activeName = null;
-    const tab = (label, count, target, name) => el('button', {
-      class: 'tab', type: 'button', 'data-goto': target, 'data-name': name,
-      'aria-current': String(name === activeName)
-    }, [el('span', { class: 'tab-label', text: label }), el('small', { text: String(count) })]);
-    ui.tabstrip.replaceChildren(
-      tab('全部', visible.length, '', null),
-      ...shown.map(group => tab(group.name, group.n, group.id, group.name))
+  function categoryButton(name, count, id) {
+    return el('button', {
+      class: 'tab', type: 'button', title: name, 'data-category-id': id,
+      'aria-current': String(id === (activeCategoryId ?? ''))
+    }, [el('span', { class: 'tab-label', text: name }), el('small', { text: count === null ? '—' : String(count) })]);
+  }
+
+  function categoryBranch(group, filtered) {
+    const isExpanded = expandedCategories.has(group.id);
+    const count = group.loaded ? (filtered ? applyFilters(group.items).length : group.items.length) : null;
+    const category = categoryButton(group.name, count, group.id);
+    const toggle = group.children.length ? el('button', {
+      class: 'branch-toggle', type: 'button', 'data-expand': group.id,
+      'aria-expanded': String(isExpanded), 'aria-label': (isExpanded ? '收起' : '展开') + group.name + '的子类目'
+    }, [icon('down')]) : null;
+    const children = isExpanded ? el('div', { class: 'category-children' },
+      group.children.map(child => categoryBranch(child, filtered))) : null;
+    return el('div', {}, [el('div', { class: 'category-row' }, [category, toggle]), children]);
+  }
+
+  function paintTabs() {
+    const filtered = Boolean(state.keyword.trim() || state.onlyNew);
+    const area = ui.tabstrip;
+    const scrollTop = area.scrollTop;
+    const focused = area.contains(document.activeElement) ? document.activeElement : null;
+    area.replaceChildren(
+      categoryButton('全部', filtered ? applyFilters(ALL).length : ALL.length, ''),
+      ...groups.map(group => categoryBranch(group, filtered))
     );
+    area.scrollTop = scrollTop;
+    if (focused) {
+      const key = focused.dataset.expand !== undefined ? 'expand' : 'categoryId';
+      const replacement = Array.from(area.querySelectorAll('button')).find(button => button.dataset[key] === focused.dataset[key]);
+      replacement?.focus({ preventScroll: true });
+    }
   }
 
   function paint() {
     visible = [];
-    const shown = [];
+    const filtered = Boolean(state.keyword.trim() || state.onlyNew);
     const frag = document.createDocumentFragment();
-    groups.forEach((g, gi) => {
-      const items = applyFilters(g.items);
-      if (items.length === 0) return;
-      const at = visible.length;
+    const currentGroups = selectedSubcategory ? [selectedSubcategory] : groups;
+    currentGroups.forEach(group => {
+      const items = applyFilters(group.items);
+      if (!items.length && filtered && !selectedSubcategory) return;
+      const start = visible.length;
       visible.push(...items);
-      shown.push({ name: g.name, id: 'g' + gi, n: items.length });
-      frag.append(section(g, gi, items, at));
+      frag.append(section(group, items, start, filtered));
     });
     ui.catalog.replaceChildren(frag);
-    ui.blank.classList.toggle('on', !visible.length);
-    paintTabs(shown);
+    ui.blank.classList.toggle('on', filtered && !visible.length && !selectedSubcategory);
+    paintTabs();
     watchGroups();
   }
 
-  /* ▸ 标签栏交互 */
-  function markTab(name) {
-    activeName = name;
-    ui.tabstrip.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-current', String(t.dataset.name === name || (name === null && t.dataset.goto === ''))));
+  /* ▸ 类目导航 */
+  function markTab(id) {
+    activeCategoryId = id;
+    ui.tabstrip.querySelectorAll('.tab').forEach(tab => {
+      tab.setAttribute('aria-current', String(tab.dataset.categoryId === (id ?? '')));
+    });
   }
-  ui.tabstrip.addEventListener('click', e => {
-    const tab = e.target.closest('.tab');
+
+  ui.tabstrip.addEventListener('click', event => {
+    const toggle = event.target.closest('[data-expand]');
+    if (toggle) {
+      const id = toggle.dataset.expand;
+      if (expandedCategories.has(id)) expandedCategories.delete(id); else expandedCategories.add(id);
+      paintTabs();
+      return;
+    }
+
+    const tab = event.target.closest('.tab');
     if (!tab) return;
-    if (!tab.dataset.goto) { markTab(null); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
-    const target = byId(tab.dataset.goto);
+    const group = categoryById.get(tab.dataset.categoryId);
+    const previousSubcategory = selectedSubcategory;
+    selectedSubcategory = group && !group.root ? group : null;
+    markTab(group?.id ?? null);
+    if (selectedSubcategory !== previousSubcategory) paint();
+
+    if (!group) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    const target = byId(group.target);
     if (!target) return;
     target.classList.remove('off');
-    folded.delete(target.dataset.name);
+    folded.delete(group.root ? group.name : group.id);
+    saveFolded();
     target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    markTab(tab.dataset.name);
   });
 
-  /* 滚动时把当前类目的标签点亮；观测带从吸顶区下沿开始 */
+  /* 观察吸顶区下沿经过的一级类目 */
   let spy = null;
   function watchGroups() {
     const offset = measure() + 18;
     if (spy) spy.disconnect();
-    if (!('IntersectionObserver' in window)) return;
-    const onEnter = entries => entries.filter(x => x.isIntersecting).forEach(x => markTab(x.target.dataset.name));
-    spy = new IntersectionObserver(onEnter, { rootMargin: '-' + offset + 'px 0px -65% 0px' });
+    if (selectedSubcategory || !('IntersectionObserver' in window)) return;
+    const bottom = Math.max(0, window.innerHeight - offset - 4);
+    const onEnter = entries => entries.filter(entry => entry.isIntersecting).forEach(entry => markTab(entry.target.dataset.categoryId));
+    spy = new IntersectionObserver(onEnter, { rootMargin: '-' + offset + 'px 0px -' + bottom + 'px 0px' });
     ui.catalog.querySelectorAll('.group').forEach(node => spy.observe(node));
   }
 
@@ -845,10 +914,28 @@
   /* ▸ 启动 */
   document.querySelectorAll('[data-icon]').forEach(node => node.prepend(icon(node.dataset.icon)));
 
-  const order = Array.isArray(DATA.categories) ? DATA.categories : [...new Set(ALL.map(it => it.category))];
+  const order = Array.isArray(DATA.categories) ? DATA.categories : [...new Set(ALL.map(item => item.category))];
+  const tree = Array.isArray(DATA.category_tree) ? DATA.category_tree : order.map((name, index) => ({ id: 'root-' + index, name }));
+  const videos = new Map([...ALL, ...(DATA.extra_items || [])].map(item => [item.id, item]));
   const bucket = new Map();
-  ALL.forEach(it => bucket.set(it.category, (bucket.get(it.category) || []).concat(it)));
-  groups = order.filter(name => bucket.has(name)).map(name => ({ name, items: bucket.get(name) }));
+  ALL.forEach(item => bucket.set(item.category, (bucket.get(item.category) || []).concat(item)));
+
+  function createGroup(category, root, target) {
+    const id = String(category.id ?? category.name);
+    const items = root ? (bucket.get(category.name) || []) :
+      (DATA.subcategory_items?.[id] || []).flatMap(([videoId, rank]) => {
+        const item = videos.get(videoId);
+        return item ? [{ ...item, rank, category: category.name }] : [];
+      });
+    const group = {
+      id, name: category.name, root, target, items, loaded: root || Object.hasOwn(DATA.subcategory_items || {}, id),
+      children: (category.children || []).map(child => createGroup(child, false, 'subcategory')),
+    };
+    categoryById.set(id, group);
+    return group;
+  }
+
+  groups = tree.map((category, index) => createGroup(category, true, 'g' + index));
 
   if (CFG.title) document.title = CFG.title;
   ui.title.textContent = CFG.title || 'AI视频素材库';
