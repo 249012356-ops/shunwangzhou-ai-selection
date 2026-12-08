@@ -175,6 +175,7 @@
   .group-empty{margin:0;padding:12px 0 22px;color:var(--ink2);font-size:13px}
   .group-bar{display:flex;align-items:center;gap:10px;margin-bottom:14px}
   .group-bar h2{margin:0;font-size:18px;font-weight:650}
+  .group-date{color:var(--ink2);font-size:12px;font-variant-numeric:tabular-nums}
   .pill{padding:2px 9px;border-radius:999px;background:var(--raise);font-size:12px;color:var(--ink2);font-variant-numeric:tabular-nums}
   .gap{flex:1}
   .ghost{
@@ -642,6 +643,7 @@
       el('div', { class: 'group-bar' }, [
         el('h2', { text: group.name }),
         group.loaded ? el('span', { class: 'pill', text: items.length + ' 条' }) : null,
+        group.rankDate ? el('time', { class: 'group-date', datetime: group.rankDate, text: group.rankDate }) : null,
         el('span', { class: 'gap' }),
         el('a', { class: 'ghost', href: huitunEntry(), target: '_blank', rel: 'noopener' }, ['在灰豚查看', icon('out')]),
         toggle
@@ -927,8 +929,10 @@
         const item = videos.get(videoId);
         return item ? [{ ...item, rank, category: category.name }] : [];
       });
+    const loaded = root || Object.hasOwn(DATA.subcategory_items || {}, id);
     const group = {
-      id, name: category.name, root, target, items, loaded: root || Object.hasOwn(DATA.subcategory_items || {}, id),
+      id, name: category.name, root, target, items, loaded,
+      rankDate: !root && loaded ? DATA.subcategory_rank_dates?.[id] || DATA.rank_date || '' : '',
       children: (category.children || []).map(child => createGroup(child, false, 'subcategory')),
     };
     categoryById.set(id, group);
