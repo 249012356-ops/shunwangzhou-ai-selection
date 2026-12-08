@@ -40,7 +40,7 @@
     --r:16px;
     --pad:clamp(12px,2.4vw,28px);
     --wide:1560px;
-    --hdr:60px; --tabs:52px; --bar:0px;
+    --header-min:60px; --hdr:61px; --bar:0px;
   }
   *{box-sizing:border-box}
   html{-webkit-text-size-adjust:100%}
@@ -70,7 +70,7 @@
     -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
     border-bottom:1px solid var(--hair);
   }
-  .hdr-in{max-width:var(--wide);margin:0 auto;min-height:var(--hdr);padding:8px var(--pad);display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  .hdr-in{max-width:var(--wide);margin:0 auto;min-height:var(--header-min);padding:8px var(--pad);display:flex;align-items:center;gap:14px;flex-wrap:wrap}
   .mark{display:block;width:36px;height:36px;border-radius:11px;flex:none;object-fit:contain}
   .titles{min-width:0}
   .titles h1{margin:0;font-size:16px;font-weight:650;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -86,40 +86,46 @@
   .qr b{display:block;font-size:14px}
   .qr span{font-size:12px;color:var(--ink2)}
 
-  /* ▸ 类目标签栏 */
+  .catalog-layout{
+    display:grid;grid-template-columns:156px minmax(0,1fr);gap:clamp(12px,2vw,24px);
+    max-width:var(--wide);margin:0 auto;padding:0 var(--pad);
+  }
+  .catalog-content{min-width:0}
+
+  /* ▸ 类目侧栏 */
   .tabs{
-    position:sticky;top:var(--hdr);z-index:39;
-    background:rgba(12,14,19,.92);
-    -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
-    border-bottom:1px solid var(--hair);
+    position:sticky;top:calc(var(--hdr) + 12px);align-self:start;z-index:37;
+    margin-top:12px;background:var(--sheet);border:1px solid var(--hair);border-radius:14px;
   }
-  .tabs-in{max-width:var(--wide);margin:0 auto;height:var(--tabs);padding:0 var(--pad);display:flex;align-items:center;gap:6px}
   .tabstrip{
-    display:flex;gap:4px;flex:1;min-width:0;padding-right:28px;
-    overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;
-    -webkit-mask-image:linear-gradient(90deg,#000 93%,transparent);
-    mask-image:linear-gradient(90deg,#000 93%,transparent);
+    display:flex;flex-direction:column;gap:3px;padding:6px;
+    max-height:calc(100vh - var(--hdr) - 26px);
+    max-height:calc(100dvh - var(--hdr) - 26px);
+    overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;
+    scrollbar-width:thin;scrollbar-color:#39404f transparent;
   }
-  .tabstrip::-webkit-scrollbar{display:none}
   .tab{
-    flex:none;border:1px solid transparent;border-radius:999px;background:none;
-    padding:6px 13px;font-size:13px;color:var(--ink2);white-space:nowrap;
+    display:flex;align-items:center;justify-content:space-between;gap:6px;
+    flex:none;min-height:34px;min-width:0;padding:5px 9px;
+    border:1px solid transparent;border-radius:8px;background:none;
+    font-size:13px;color:var(--ink2);white-space:nowrap;
     transition:background .15s,color .15s;
   }
+  .tab-label{min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis}
   .tab:hover{color:var(--ink);background:var(--raise)}
-  .tab[aria-selected="true"]{color:var(--ink);background:var(--raise);border-color:#39404f;font-weight:600}
-  .tab small{margin-left:5px;font-size:11px;color:var(--ink3);font-variant-numeric:tabular-nums}
-  .tab[aria-selected="true"] small{color:var(--rose2)}
+  .tab[aria-current="true"]{color:var(--ink);background:var(--raise);border-color:#39404f;font-weight:600}
+  .tab small{flex:none;font-size:11px;color:var(--ink3);font-variant-numeric:tabular-nums}
+  .tab[aria-current="true"] small{color:var(--rose2)}
 
   /* ▸ 搜索 / 排序工具条：宽屏时吸顶，手机上随页面滚走 */
   .tools{background:rgba(12,14,19,.72);border-bottom:1px solid var(--hair)}
   @media (min-width:761px){
     .tools{
-      position:sticky;top:calc(var(--hdr) + var(--tabs));z-index:38;
+      position:sticky;top:var(--hdr);z-index:38;
       -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
     }
   }
-  .tools-in{max-width:var(--wide);margin:0 auto;min-height:var(--bar);padding:9px var(--pad);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .tools-in{padding:9px 0;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
   .field{position:relative;flex:1 1 220px;max-width:340px;min-width:0;display:block}
   .field .i{position:absolute;left:11px;top:50%;margin-top:-8px;color:var(--ink3);pointer-events:none}
   .field input{
@@ -145,12 +151,12 @@
   .toggle[aria-pressed="true"]{background:rgba(255,92,133,.16);border-color:rgba(255,92,133,.5);color:#fff}
   .toggle[aria-pressed="true"] .dot{background:var(--rose)}
 
-  .strip{display:none;max-width:var(--wide);margin:0 auto;padding:9px var(--pad);font-size:12.5px;color:#9ec2ff;background:rgba(125,178,255,.1)}
+  .strip{display:none;padding:9px 12px;font-size:12.5px;color:#9ec2ff;background:rgba(125,178,255,.1)}
   .strip.on{display:block}
 
   /* ▸ 素材分组 */
-  .catalog{max-width:var(--wide);margin:0 auto;padding:0 var(--pad) 100px}
-  .group{padding:22px 0 10px;scroll-margin-top:calc(var(--hdr) + var(--tabs) + var(--bar) + 14px)}
+  .catalog{padding-bottom:100px}
+  .group{padding:22px 0 10px;scroll-margin-top:calc(var(--hdr) + var(--bar) + 14px)}
   .group + .group{border-top:1px solid #171a21}
   .group-bar{display:flex;align-items:center;gap:10px;margin-bottom:14px}
   .group-bar h2{margin:0;font-size:18px;font-weight:650}
@@ -314,7 +320,16 @@
     .x{top:20px;right:14px}
   }
   @media (max-width:760px){
-    :root{--hdr:54px;--tabs:46px}
+    :root{--header-min:54px;--hdr:55px}
+    .catalog-layout{grid-template-columns:84px minmax(0,1fr);gap:8px}
+    .tabs{top:calc(var(--hdr) + 8px);margin-top:8px;border-radius:10px}
+    .tabstrip{
+      padding:4px;
+      max-height:calc(100vh - var(--hdr) - 18px);
+      max-height:calc(100dvh - var(--hdr) - 18px);
+    }
+    .tab{flex-direction:column;justify-content:center;gap:0;min-height:44px;padding:3px;font-size:11px}
+    .tab small{font-size:10px}
     .hdr-in{gap:10px}
     .mark{width:32px;height:32px;border-radius:9px}
     .titles h1{font-size:14.5px}
@@ -327,18 +342,22 @@
     .catalog{padding-bottom:80px}
     .cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
     .owner .fans{display:none}          /* 手机卡片窄，粉丝数挤不下就省掉，把名字留全 */
-    .field{flex:1 1 120px}             /* 搜索框收窄，让搜索 / 排序 / 筛选挤进同一行 */
+    .tools-in{gap:6px}
+    .field{flex:1 1 100%;max-width:none}
     .toggle{padding:0 11px}
     .group{padding:16px 0 8px}
+    .group-bar{gap:6px;flex-wrap:wrap}
     .group-bar h2{font-size:16px}
+    .group-bar .ghost{gap:4px;padding:0 6px;font-size:11px}
     .mat-body{padding:8px 9px 10px}
     .mat-body h3{font-size:12px;min-height:36px}
-    .metrics{gap:10px;font-size:11px;margin-top:6px}
+    .metrics{gap:6px;flex-wrap:wrap;font-size:11px;margin-top:6px}
     .float{bottom:68px;font-size:12.5px}
     .top{right:12px;bottom:16px;width:38px;height:38px}
   }
   @media (max-width:360px){
     .tally .cats{display:none}
+    .cards{grid-template-columns:minmax(0,1fr)}
   }
   @media (prefers-reduced-motion:reduce){
     *{transition:none!important;scroll-behavior:auto!important}
@@ -363,24 +382,29 @@
   </div>
 </header>
 
-<nav class="tabs" id="tabs" aria-label="类目">
-  <div class="tabs-in"><div class="tabstrip" id="tabstrip"></div></div>
-</nav>
+<div class="catalog-layout">
+  <nav class="tabs" id="tabs" aria-label="类目">
+    <div class="tabstrip" id="tabstrip"></div>
+  </nav>
 
-<div class="tools" id="tools">
-  <div class="tools-in">
-    <label class="field" for="keyword">
-      <input id="keyword" type="search" placeholder="搜索视频标题、达人或类目" autocomplete="off" data-icon="search">
-    </label>
-    <select class="picker" id="order" aria-label="类目内排序"></select>
-    <button class="toggle" id="only-new" type="button" aria-pressed="false"><span class="dot"></span>只看新增</button>
+  <div class="catalog-content">
+
+    <div class="tools" id="tools">
+      <div class="tools-in">
+        <label class="field" for="keyword">
+          <input id="keyword" type="search" placeholder="搜索视频标题、达人或类目" autocomplete="off" data-icon="search">
+        </label>
+        <select class="picker" id="order" aria-label="类目内排序"></select>
+        <button class="toggle" id="only-new" type="button" aria-pressed="false"><span class="dot"></span>只看新增</button>
+      </div>
+    </div>
+
+    <div class="strip" id="demo">当前是示例数据，只用于预览版式；采集灰豚榜单后会自动替换成真实内容。</div>
+
+    <main class="catalog" id="catalog"></main>
+    <div class="blank" id="blank"><strong>没有找到相关素材</strong>换个关键词，或关掉「只看新增」试试</div>
   </div>
 </div>
-
-<div class="strip" id="demo">当前是示例数据，只用于预览版式；采集灰豚榜单后会自动替换成真实内容。</div>
-
-<main class="catalog" id="catalog"></main>
-<div class="blank" id="blank"><strong>没有找到相关素材</strong>换个关键词，或关掉「只看新增」试试</div>
 
 <dialog class="viewer" id="viewer" aria-label="素材详情">
   <div class="viewer-in" id="viewer-in">
@@ -432,7 +456,7 @@
   const ui = {
     hdr: byId('hdr'), title: byId('title'), tagline: byId('tagline'), tally: byId('tally'),
     qr: byId('qr'), qrImg: byId('qr-img'), qrTitle: byId('qr-title'), qrDesc: byId('qr-desc'),
-    tabs: byId('tabs'), tabstrip: byId('tabstrip'), tools: byId('tools'),
+    tabstrip: byId('tabstrip'), tools: byId('tools'),
     keyword: byId('keyword'), order: byId('order'), onlyNew: byId('only-new'),
     catalog: byId('catalog'), blank: byId('blank'),
     viewer: byId('viewer'), viewerIn: byId('viewer-in'), screen: byId('screen'), sheet: byId('sheet'),
@@ -606,10 +630,15 @@
   }
 
   function paintTabs(shown) {
-    const home = el('button', { class: 'tab', type: 'button', 'data-goto': '', 'aria-selected': String(activeName === null) }, ['全部', el('small', { text: String(visible.length) })]);
-    ui.tabstrip.replaceChildren(home, ...shown.map(s =>
-      el('button', { class: 'tab', type: 'button', 'data-goto': s.id, 'data-name': s.name, 'aria-selected': String(s.name === activeName) }, [s.name, el('small', { text: String(s.n) })])
-    ));
+    if (activeName !== null && !shown.some(group => group.name === activeName)) activeName = null;
+    const tab = (label, count, target, name) => el('button', {
+      class: 'tab', type: 'button', 'data-goto': target, 'data-name': name,
+      'aria-current': String(name === activeName)
+    }, [el('span', { class: 'tab-label', text: label }), el('small', { text: String(count) })]);
+    ui.tabstrip.replaceChildren(
+      tab('全部', visible.length, '', null),
+      ...shown.map(group => tab(group.name, group.n, group.id, group.name))
+    );
   }
 
   function paint() {
@@ -628,13 +657,12 @@
     ui.blank.classList.toggle('on', !visible.length);
     paintTabs(shown);
     watchGroups();
-    measure();
   }
 
   /* ▸ 标签栏交互 */
   function markTab(name) {
     activeName = name;
-    ui.tabstrip.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', String(t.dataset.name === name || (name === null && t.dataset.goto === ''))));
+    ui.tabstrip.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-current', String(t.dataset.name === name || (name === null && t.dataset.goto === ''))));
   }
   ui.tabstrip.addEventListener('click', e => {
     const tab = e.target.closest('.tab');
@@ -646,31 +674,26 @@
     folded.delete(target.dataset.name);
     target.scrollIntoView({ behavior: 'smooth', block: 'start' });
     markTab(tab.dataset.name);
-    /* 只横向滚标签栏自己；对标签调 scrollIntoView 会打断上一行刚启动的页面滚动 */
-    const strip = ui.tabstrip;
-    if (strip.scrollWidth > strip.clientWidth) strip.scrollTo({ left: tab.offsetLeft - strip.offsetLeft - (strip.clientWidth - tab.offsetWidth) / 2, behavior: 'smooth' });
   });
 
   /* 滚动时把当前类目的标签点亮；观测带从吸顶区下沿开始 */
   let spy = null;
   function watchGroups() {
+    const offset = measure() + 18;
     if (spy) spy.disconnect();
     if (!('IntersectionObserver' in window)) return;
-    const offset = stickyHeight() + 18;
     const onEnter = entries => entries.filter(x => x.isIntersecting).forEach(x => markTab(x.target.dataset.name));
     spy = new IntersectionObserver(onEnter, { rootMargin: '-' + offset + 'px 0px -65% 0px' });
     ui.catalog.querySelectorAll('.group').forEach(node => spy.observe(node));
   }
 
-  function stickyHeight() {
-    return ui.hdr.offsetHeight + ui.tabs.offsetHeight + ui.tools.offsetHeight;
-  }
   /* 吸顶高度随窗口变化，写进 CSS 变量供定位使用 */
   function measure() {
-    const wide = window.matchMedia('(min-width:761px)').matches;
-    document.documentElement.style.setProperty('--hdr', ui.hdr.offsetHeight + 'px');
-    document.documentElement.style.setProperty('--tabs', ui.tabs.offsetHeight + 'px');
-    document.documentElement.style.setProperty('--bar', (wide ? ui.tools.offsetHeight : 0) + 'px');
+    const headerHeight = ui.hdr.offsetHeight;
+    const toolbarHeight = window.matchMedia('(min-width:761px)').matches ? ui.tools.offsetHeight : 0;
+    document.documentElement.style.setProperty('--hdr', headerHeight + 'px');
+    document.documentElement.style.setProperty('--bar', toolbarHeight + 'px');
+    return headerHeight + toolbarHeight;
   }
   let resizeTimer;
   window.addEventListener('resize', () => {
