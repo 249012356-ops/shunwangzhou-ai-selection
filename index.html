@@ -463,6 +463,7 @@
 
   const CATALOG = window.SITE_DATA || {};
   const FEEDS = Array.isArray(CATALOG.feeds) ? CATALOG.feeds : [];
+  const OVERVIEW = FEEDS.length ? combineFeeds(FEEDS) : null;
   const CFG = CATALOG.site || {};
   let DATA = FEEDS[0] || CATALOG;
   let ALL = Array.isArray(DATA.items) ? DATA.items : [];
@@ -616,12 +617,12 @@
   /* ▸ 灰豚入口 */
   /* 灰豚的渠道归因靠落地页链接上的 shareId / htspm：落地页记下它们，注册或登录时一并上报。
      所以带了推广参数时要走 https://dy.huitun.com/?... 这个落地页，而不是直接进榜单页。 */
-  function huitunEntry() {
+  function huitunEntry(feed = DATA) {
     const query = [];
     if (CFG.ht_share_id) query.push('shareId=' + encodeURIComponent(CFG.ht_share_id));
     if (CFG.ht_htspm) query.push('htspm=' + encodeURIComponent(CFG.ht_htspm));
     return query.length ? 'https://dy.huitun.com/?' + query.join('&') :
-      DATA.source_url || 'https://dy.huitun.com/app/#/video/ai_aweme';
+      feed.source_url || 'https://dy.huitun.com/app/#/video/ai_aweme';
   }
 
   /* ▸ 分组与筛选 */
@@ -661,7 +662,7 @@
         group.loaded ? el('span', { class: 'pill', text: items.length + ' 条' }) : null,
         group.rankDate ? el('time', { class: 'group-date', datetime: group.rankDate, text: group.rankDate }) : null,
         el('span', { class: 'gap' }),
-        el('a', { class: 'ghost', href: huitunEntry(), target: '_blank', rel: 'noopener' }, ['在灰豚查看', icon('out')]),
+        DATA !== OVERVIEW ? el('a', { class: 'ghost', href: huitunEntry(), target: '_blank', rel: 'noopener' }, ['在灰豚查看', icon('out')]) : null,
         toggle
       ]),
       items.length ? el('div', { class: 'cards' }, items.map((item, index) => material(item, at + index))) :
@@ -696,7 +697,7 @@
     const scrollTop = area.scrollTop;
     const focused = area.contains(document.activeElement) ? document.activeElement : null;
     area.replaceChildren(
-      categoryButton('全部', filtered ? applyFilters(ALL).length : ALL.length, ''),
+      categoryButton(FEEDS.length ? '全部类目' : '全部', filtered ? applyFilters(ALL).length : ALL.length, ''),
       ...groups.map(group => categoryBranch(group, filtered))
     );
     area.scrollTop = scrollTop;
@@ -727,7 +728,7 @@
 
   /* ▸ 类目导航 */
   function selectFeed(feed) {
-    if (feed === DATA) return;
+    if (feed === DATA && feed !== OVERVIEW) return;
     DATA = feed;
     ALL = DATA.items;
     expandedCategories.clear();
@@ -811,6 +812,7 @@
   const stat = (value, label, cls) => el('div', { class: cls }, [el('b', { text: value }), el('span', { text: label })]);
 
   function sheetOf(it) {
+    const feed = it.feed || DATA;
     const fans = has(it.fans) ? ' · ' + compact(it.fans) + ' 粉丝' : '';
     const published = (day(it.published_at) || '—') + (it.duration ? ' · 时长 ' + clock(it.duration) : '');
     const copyBtn = el('button', { class: 'btn', type: 'button' }, ['复制链接']);
@@ -832,9 +834,9 @@
         copyBtn
       ]),
       el('div', { class: 'row' }, [
-        el('a', { class: 'btn', href: huitunEntry(), target: '_blank', rel: 'noopener' }, ['灰豚完整榜单', icon('out')])
+        el('a', { class: 'btn', href: huitunEntry(feed), target: '_blank', rel: 'noopener' }, ['灰豚完整榜单', icon('out')])
       ]),
-      el('p', { class: 'src', text: '榜单日期 ' + (DATA.rank_date || '—') + ' · 数据更新于 ' + (DATA.updated || '—') + ' · 来源：' + (DATA.source || '灰豚数据') + '，仅供学习参考' })
+      el('p', { class: 'src', text: '榜单日期 ' + (feed.rank_date || '—') + ' · 数据更新于 ' + (feed.updated || '—') + ' · 来源：' + (feed.source || '灰豚数据') + '，仅供学习参考' })
     ]);
     return sheet;
   }
@@ -949,6 +951,37 @@
   /* ▸ 启动 */
   document.querySelectorAll('[data-icon]').forEach(node => node.prepend(icon(node.dataset.icon)));
 
+  function combineFeeds(feeds) {
+    const items = new Map();
+    const extras = new Map();
+    const categories = new Map();
+    const dates = {};
+    for (const feed of feeds) {
+      for (const item of feed.items) {
+        if (!items.has(item.id)) items.set(item.id, { ...item, feed });
+      }
+      for (const item of feed.extra_items || []) {
+        if (!extras.has(item.id)) extras.set(item.id, { ...item, feed });
+      }
+      for (const [id, entries] of Object.entries(feed.subcategory_items || {})) {
+        if (!categories.has(id)) categories.set(id, new Map());
+        const linked = categories.get(id);
+        for (const [videoId, rank] of entries) {
+          if (!linked.has(videoId)) linked.set(videoId, rank);
+        }
+        const date = feed.subcategory_rank_dates?.[id] || feed.rank_date;
+        if (date > (dates[id] || '')) dates[id] = date;
+      }
+    }
+    return {
+      ...feeds[0], id: 'all', label: '全部',
+      items: [...items.values()],
+      extra_items: [...extras.values()].filter(item => !items.has(item.id)),
+      subcategory_items: Object.fromEntries([...categories].map(([id, entries]) => [id, [...entries]])),
+      subcategory_rank_dates: dates,
+    };
+  }
+
   function loadGroups() {
     const order = Array.isArray(DATA.categories) ? DATA.categories : [...new Set(ALL.map(item => item.category))];
     const tree = Array.isArray(DATA.category_tree) ? DATA.category_tree : order.map((name, index) => ({ id: 'root-' + index, name }));
@@ -1001,7 +1034,7 @@
   if (DATA.demo) ui.demo.classList.add('on');
 
   ui.sourceNav.hidden = !FEEDS.length;
-  ui.sourceNav.replaceChildren(...FEEDS.map(feed => {
+  ui.sourceNav.replaceChildren(...(OVERVIEW ? [OVERVIEW, ...FEEDS] : []).map(feed => {
     const button = el('button', {
       class: 'source-button', type: 'button', value: feed.id, text: feed.label,
       'aria-pressed': String(DATA === feed), 'aria-controls': 'tabstrip',
