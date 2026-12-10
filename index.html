@@ -96,11 +96,22 @@
   .tabs{
     position:sticky;top:calc(var(--hdr) + 12px);align-self:start;z-index:37;
     margin-top:12px;background:var(--sheet);border:1px solid var(--hair);border-radius:14px;
-  }
-  .tabstrip{
-    display:flex;flex-direction:column;gap:3px;padding:6px;
+    display:flex;flex-direction:column;
     max-height:calc(100vh - var(--hdr) - 26px);
     max-height:calc(100dvh - var(--hdr) - 26px);
+  }
+  .source-nav{
+    display:grid;gap:3px;flex:none;padding:6px;border-bottom:1px solid var(--hair);
+  }
+  .source-button{
+    min-height:35px;padding:5px 9px;text-align:left;
+    border:1px solid transparent;border-radius:8px;background:none;color:var(--ink2);
+    font:inherit;font-size:13px;font-weight:600;
+  }
+  .source-button:hover{color:var(--ink);background:var(--raise)}
+  .source-button[aria-pressed="true"]{color:var(--rose2);background:var(--raise);border-color:#39404f}
+  .tabstrip{
+    display:flex;flex-direction:column;gap:3px;flex:1;min-height:0;padding:6px;
     overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;
     scrollbar-width:thin;scrollbar-color:#39404f transparent;
   }
@@ -338,12 +349,13 @@
   @media (max-width:760px){
     :root{--header-min:54px;--hdr:55px}
     .catalog-layout{grid-template-columns:84px minmax(0,1fr);gap:8px}
-    .tabs{top:calc(var(--hdr) + 8px);margin-top:8px;border-radius:10px}
-    .tabstrip{
-      padding:4px;
+    .tabs{
+      top:calc(var(--hdr) + 8px);margin-top:8px;border-radius:10px;
       max-height:calc(100vh - var(--hdr) - 18px);
       max-height:calc(100dvh - var(--hdr) - 18px);
     }
+    .source-nav,.tabstrip{padding:4px}
+    .source-button{min-height:33px;padding:4px 2px;text-align:center;font-size:11px}
     .tab{flex-direction:column;justify-content:center;gap:0;min-height:44px;padding:3px;font-size:11px}
     .tab small{font-size:10px}
     .hdr-in{gap:10px}
@@ -399,8 +411,9 @@
 </header>
 
 <div class="catalog-layout">
-  <nav class="tabs" id="tabs" aria-label="类目">
-    <div class="tabstrip" id="tabstrip"></div>
+  <nav class="tabs" id="tabs" aria-label="素材导航">
+    <div class="source-nav" id="source-nav" role="group" aria-label="视频来源" hidden></div>
+    <div class="tabstrip" id="tabstrip" role="group" aria-label="类目"></div>
   </nav>
 
   <div class="catalog-content">
@@ -448,9 +461,11 @@
 (function () {
   'use strict';
 
-  const DATA = window.SITE_DATA || {};
-  const CFG = DATA.site || {};
-  const ALL = Array.isArray(DATA.items) ? DATA.items : [];
+  const CATALOG = window.SITE_DATA || {};
+  const FEEDS = Array.isArray(CATALOG.feeds) ? CATALOG.feeds : [];
+  const CFG = CATALOG.site || {};
+  let DATA = FEEDS[0] || CATALOG;
+  let ALL = Array.isArray(DATA.items) ? DATA.items : [];
   const FOLD_KEY = 'ht-ai-lib.folded';
 
   /* 线性图标：Feather Icons（MIT，许可见文件头注释） */
@@ -472,7 +487,7 @@
   const ui = {
     hdr: byId('hdr'), title: byId('title'), tagline: byId('tagline'), tally: byId('tally'),
     qr: byId('qr'), qrImg: byId('qr-img'), qrTitle: byId('qr-title'), qrDesc: byId('qr-desc'),
-    tabstrip: byId('tabstrip'), tools: byId('tools'),
+    sourceNav: byId('source-nav'), tabstrip: byId('tabstrip'), tools: byId('tools'),
     keyword: byId('keyword'), order: byId('order'), onlyNew: byId('only-new'),
     catalog: byId('catalog'), blank: byId('blank'),
     viewer: byId('viewer'), viewerIn: byId('viewer-in'), screen: byId('screen'), sheet: byId('sheet'),
@@ -605,7 +620,8 @@
     const query = [];
     if (CFG.ht_share_id) query.push('shareId=' + encodeURIComponent(CFG.ht_share_id));
     if (CFG.ht_htspm) query.push('htspm=' + encodeURIComponent(CFG.ht_htspm));
-    return query.length ? 'https://dy.huitun.com/?' + query.join('&') : 'https://dy.huitun.com/app/#/video/ai_aweme';
+    return query.length ? 'https://dy.huitun.com/?' + query.join('&') :
+      DATA.source_url || 'https://dy.huitun.com/app/#/video/ai_aweme';
   }
 
   /* ▸ 分组与筛选 */
@@ -698,18 +714,35 @@
     const currentGroups = selectedSubcategory ? [selectedSubcategory] : groups;
     currentGroups.forEach(group => {
       const items = applyFilters(group.items);
-      if (!items.length && filtered && !selectedSubcategory) return;
+      if (!items.length && (filtered || FEEDS.length) && !selectedSubcategory) return;
       const start = visible.length;
       visible.push(...items);
       frag.append(section(group, items, start, filtered));
     });
     ui.catalog.replaceChildren(frag);
-    ui.blank.classList.toggle('on', filtered && !visible.length && !selectedSubcategory);
+    ui.blank.classList.toggle('on', (filtered || Boolean(FEEDS.length)) && !visible.length && !selectedSubcategory);
     paintTabs();
     watchGroups();
   }
 
   /* ▸ 类目导航 */
+  function selectFeed(feed) {
+    if (feed === DATA) return;
+    DATA = feed;
+    ALL = DATA.items;
+    expandedCategories.clear();
+    selectedSubcategory = null;
+    activeCategoryId = null;
+    ui.sourceNav.querySelectorAll('button').forEach(button => {
+      button.setAttribute('aria-pressed', String(button.value === feed.id));
+    });
+    ui.tabstrip.scrollTop = 0;
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    loadGroups();
+    paintFeedStats();
+    paint();
+  }
+
   function markTab(id) {
     activeCategoryId = id;
     ui.tabstrip.querySelectorAll('.tab').forEach(tab => {
@@ -730,7 +763,7 @@
     if (!tab) return;
     const group = categoryById.get(tab.dataset.categoryId);
     const previousSubcategory = selectedSubcategory;
-    selectedSubcategory = group && !group.root ? group : null;
+    selectedSubcategory = group && (!group.root || (FEEDS.length && !group.items.length)) ? group : null;
     markTab(group?.id ?? null);
     if (selectedSubcategory !== previousSubcategory) paint();
 
@@ -899,7 +932,7 @@
 
   /* ▸ 版本检测：托管平台会给页面设十分钟缓存，开着的旧页面靠它得知该刷新了 */
   async function lookForNewerBuild() {
-    const current = DATA.build;
+    const current = CATALOG.build;
     if (!current || location.protocol === 'file:') return;
     await new Promise(resolve => setTimeout(resolve, 2000));
     const probe = new URL('version.json', document.baseURI);
@@ -916,37 +949,48 @@
   /* ▸ 启动 */
   document.querySelectorAll('[data-icon]').forEach(node => node.prepend(icon(node.dataset.icon)));
 
-  const order = Array.isArray(DATA.categories) ? DATA.categories : [...new Set(ALL.map(item => item.category))];
-  const tree = Array.isArray(DATA.category_tree) ? DATA.category_tree : order.map((name, index) => ({ id: 'root-' + index, name }));
-  const videos = new Map([...ALL, ...(DATA.extra_items || [])].map(item => [item.id, item]));
-  const bucket = new Map();
-  ALL.forEach(item => bucket.set(item.category, (bucket.get(item.category) || []).concat(item)));
+  function loadGroups() {
+    const order = Array.isArray(DATA.categories) ? DATA.categories : [...new Set(ALL.map(item => item.category))];
+    const tree = Array.isArray(DATA.category_tree) ? DATA.category_tree : order.map((name, index) => ({ id: 'root-' + index, name }));
+    const videos = new Map([...ALL, ...(DATA.extra_items || [])].map(item => [item.id, item]));
+    const bucket = new Map();
+    ALL.forEach(item => bucket.set(item.category, (bucket.get(item.category) || []).concat(item)));
+    categoryById.clear();
 
-  function createGroup(category, root, target) {
-    const id = String(category.id ?? category.name);
-    const items = root ? (bucket.get(category.name) || []) :
-      (DATA.subcategory_items?.[id] || []).flatMap(([videoId, rank]) => {
-        const item = videos.get(videoId);
-        return item ? [{ ...item, rank, category: category.name }] : [];
-      });
-    const loaded = root || Object.hasOwn(DATA.subcategory_items || {}, id);
-    const group = {
-      id, name: category.name, root, target, items, loaded,
-      rankDate: !root && loaded ? DATA.subcategory_rank_dates?.[id] || DATA.rank_date || '' : '',
-      children: (category.children || []).map(child => createGroup(child, false, 'subcategory')),
-    };
-    categoryById.set(id, group);
-    return group;
+    function createGroup(category, root, target) {
+      const id = String(category.id ?? category.name);
+      const items = root ? (bucket.get(category.name) || []) :
+        (DATA.subcategory_items?.[id] || []).flatMap(([videoId, rank]) => {
+          const item = videos.get(videoId);
+          return item ? [{ ...item, rank, category: category.name }] : [];
+        });
+      const loaded = root || Object.hasOwn(DATA.subcategory_items || {}, id);
+      const group = {
+        id, name: category.name, root, target, items, loaded,
+        rankDate: !root && loaded ? DATA.subcategory_rank_dates?.[id] || DATA.rank_date || '' : '',
+        children: (category.children || []).map(child => createGroup(child, false, 'subcategory')),
+      };
+      categoryById.set(id, group);
+      return group;
+    }
+
+    groups = tree.map((category, index) => createGroup(category, true, 'g' + index));
   }
 
-  groups = tree.map((category, index) => createGroup(category, true, 'g' + index));
+  function paintFeedStats() {
+    ui.tagline.replaceChildren(
+      CFG.subtitle || '',
+      DATA.date_label ? el('span', { class: 'mdate', text: (CFG.subtitle ? ' · ' : '') + DATA.date_label + '已更新' }) : null
+    );
+    ui.tally.replaceChildren(
+      el('div', {}, [el('b', { text: ALL.length.toLocaleString('en-US') }), el('span', { text: '素材' })]),
+      el('div', { class: 'cats' }, [el('b', { text: String(groups.length) }), el('span', { text: '类目' })]),
+      el('div', { class: 'date' }, [el('b', { text: DATA.date_label || '—' }), el('span', { text: '已更新' })])
+    );
+  }
 
   if (CFG.title) document.title = CFG.title;
   ui.title.textContent = CFG.title || 'AI视频素材库';
-  ui.tagline.replaceChildren(
-    CFG.subtitle || '',
-    DATA.date_label ? el('span', { class: 'mdate', text: (CFG.subtitle ? ' · ' : '') + DATA.date_label + '已更新' }) : null
-  );
   if (CFG.description) { const meta = document.querySelector('meta[name="description"]'); if (meta) meta.content = CFG.description; }
   if (CFG.qr && CFG.qr.img) {
     ui.qrImg.src = CFG.qr.img;
@@ -954,13 +998,19 @@
     ui.qrDesc.textContent = CFG.qr.desc || '';
     ui.qr.hidden = false;
   }
-  ui.tally.replaceChildren(
-    el('div', {}, [el('b', { text: ALL.length.toLocaleString('en-US') }), el('span', { text: '素材' })]),
-    el('div', { class: 'cats' }, [el('b', { text: String(groups.length) }), el('span', { text: '类目' })]),
-    el('div', { class: 'date' }, [el('b', { text: DATA.date_label || '—' }), el('span', { text: '已更新' })])
-  );
   if (DATA.demo) ui.demo.classList.add('on');
 
+  ui.sourceNav.hidden = !FEEDS.length;
+  ui.sourceNav.replaceChildren(...FEEDS.map(feed => {
+    const button = el('button', {
+      class: 'source-button', type: 'button', value: feed.id, text: feed.label,
+      'aria-pressed': String(DATA === feed), 'aria-controls': 'tabstrip',
+    });
+    button.addEventListener('click', () => selectFeed(feed));
+    return button;
+  }));
+  loadGroups();
+  paintFeedStats();
   paint();
 })();
 </script>
