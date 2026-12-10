@@ -456,10 +456,19 @@
 
 <noscript><p style="padding:24px;text-align:center">需要开启 JavaScript 才能浏览素材库。</p></noscript>
 
-<script src="catalog-data.js"></script>
 <script>
-(function () {
+(async function () {
   'use strict';
+
+  const catalogUrl = new URL('catalog-data.js', document.baseURI);
+  const requestedBuild = new URLSearchParams(location.search).get('v');
+  if (requestedBuild) catalogUrl.searchParams.set('v', requestedBuild);
+  await new Promise(resolve => {
+    const script = document.createElement('script');
+    script.src = catalogUrl.href;
+    script.onload = script.onerror = resolve;
+    document.head.append(script);
+  });
 
   const CATALOG = window.SITE_DATA || {};
   const FEEDS = Array.isArray(CATALOG.feeds) ? CATALOG.feeds : [];
