@@ -122,6 +122,15 @@
     font-size:13px;color:var(--ink2);white-space:nowrap;
     transition:background .15s,color .15s;
   }
+  .dimension-button{
+    display:flex;align-items:center;justify-content:space-between;gap:3px;flex:none;min-height:36px;padding:5px 7px;
+    border:0;border-radius:7px;background:none;color:var(--ink);font-size:13px;font-weight:600;text-align:left;
+  }
+  .dimension-button:hover,.dimension-button[aria-expanded="true"]{background:var(--raise)}
+  .dimension-button .i{width:12px;height:12px;transform:rotate(-90deg)}
+  .dimension-button[aria-expanded="true"] .i{transform:none}
+  .trade,.listing-note{display:block;margin-top:6px;font-size:12px;color:var(--ink2)}
+  @media(max-width:760px){.dimension-button{padding:4px 2px;font-size:11px}}
   .tab-label{min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis}
   .tab:hover{color:var(--ink);background:var(--raise)}
   .tab[aria-current="true"]{color:var(--ink);background:var(--raise);border-color:#39404f;font-weight:600}
@@ -182,8 +191,6 @@
   /* ▸ 素材分组 */
   .catalog{padding-bottom:100px}
   .group{padding:22px 0 10px;scroll-margin-top:calc(var(--hdr) + var(--bar) + 14px)}
-  .group + .group{border-top:1px solid #171a21}
-  .group-empty{margin:0;padding:12px 0 22px;color:var(--ink2);font-size:13px}
   .group-bar{display:flex;align-items:center;gap:10px;margin-bottom:14px}
   .group-bar h2{margin:0;font-size:18px;font-weight:650}
   .group-date{color:var(--ink2);font-size:12px;font-variant-numeric:tabular-nums}
@@ -196,12 +203,6 @@
     transition:background .15s,color .15s;
   }
   .ghost:hover{background:rgba(255,92,133,.18);color:#fff}
-  .fold{
-    width:30px;height:30px;border:1px solid var(--hair);border-radius:8px;background:var(--sheet);
-    color:var(--ink2);display:grid;place-items:center;transition:transform .2s;
-  }
-  .group.off .fold{transform:rotate(-90deg)}
-  .group.off .cards{display:none}
   .cards{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(196px,1fr))}
 
   /* ▸ 卡片 */
@@ -424,7 +425,7 @@
         <label class="field" for="keyword">
           <input id="keyword" type="search" placeholder="搜索视频标题、达人或类目" autocomplete="off" data-icon="search">
         </label>
-        <select class="picker" id="order" aria-label="类目内排序"></select>
+        <select class="picker" id="order" aria-label="榜单排序"></select>
         <button class="toggle" id="only-new" type="button" aria-pressed="false"><span class="dot"></span>只看新增</button>
       </div>
     </div>
@@ -480,8 +481,9 @@
   const OVERVIEW = FEEDS.length ? combineFeeds(FEEDS) : null;
   const CFG = CATALOG.site || {};
   let DATA = FEEDS[0] || CATALOG;
-  let ALL = Array.isArray(DATA.items) ? DATA.items : [];
-  const FOLD_KEY = 'ht-ai-lib.folded';
+  let ALL = DATA.items || [];
+  let library = sourceItems(DATA);
+
 
   /* 线性图标：Feather Icons（MIT，许可见文件头注释） */
   const ICON = {
@@ -511,12 +513,12 @@
   };
 
   const state = { keyword: '', order: 'rank', onlyNew: false };
-  let groups = [];        // 按类目分好的全部素材
+  let dimensions = [];
   let visible = [];       // 当前画在页面上的卡片，详情弹层按这个顺序前后翻
-  const categoryById = new Map();
+  const categoriesByKey = new Map();
   const expandedCategories = new Set();
-  let selectedSubcategory = null;
-  let activeCategoryId = null;
+  const openDimensions = new Set();
+  const selections = new Map();
   let cursor = -1;        // 弹层里显示的是 visible 的第几条
 
   /* ▸ 基础工具 */
@@ -555,7 +557,9 @@
   }
 
   const ORDERS = [
-    ['rank', '榜单排名', (a, b) => count(a.rank) - count(b.rank)],
+    ['rank', '灰豚榜单排名', (a, b) => count(a.source_rank) - count(b.source_rank)],
+    ['gmv', '销售额最高', (a, b) => count(b.gmv_value) - count(a.gmv_value)],
+    ['sales', '销量最高', (a, b) => count(b.sales_value) - count(a.sales_value)],
     ['likes', '点赞最多', (a, b) => count(b.likes) - count(a.likes)],
     ['comments', '评论最多', (a, b) => count(b.comments) - count(a.comments)],
     ['shares', '分享最多', (a, b) => count(b.shares) - count(a.shares)],
@@ -609,11 +613,15 @@
 
   /* ▸ 卡片 */
   function material(item, index) {
+    const selected = selections.size === 1 ? selections.values().next().value : null;
+    const displayRank = selected?.ranking?.get(item.id) ||
+      (!selections.size && DATA !== OVERVIEW && item.source_rank) || index + 1;
     const cover = el('div', { class: 'cover' });
     cover.append(
       coverImage(item, { alt: '', loading: 'lazy' }, () => el('div', { class: 'fallback', text: '原封面暂不可用' })),
-      el('span', { class: 'badge rank' + (count(item.rank) <= 3 ? ' hot' : ''), text: 'No.' + (count(item.rank) || '–') }),
-      el('span', { class: 'badge flag ' + (item.fresh ? 'new' : 'ai'), text: item.fresh ? 'NEW' : 'AI' }),
+      el('span', { class: 'badge rank' + (count(displayRank) <= 3 ? ' hot' : ''), text: 'No.' + displayRank }),
+      item.fresh || (item.feed || DATA).ai_only === true
+        ? el('span', { class: 'badge flag ' + (item.fresh ? 'new' : 'ai'), text: item.fresh ? 'NEW' : 'AI' }) : null,
       isNote(item) ? el('span', { class: 'go note-mark', text: '图文', 'aria-hidden': 'true' }) : icon('play', 'go')
     );
     if (item.duration) cover.append(el('span', { class: 'badge len', text: clock(item.duration) }));
@@ -631,6 +639,11 @@
       cover,
       el('div', { class: 'mat-body' }, [
         el('h3', { text: item.title || '未命名素材' }),
+        (item.feed || DATA).id === 'goods' && has(item.gmv)
+          ? el('div', { class: 'trade', text: '销售额 ' + item.gmv }) : null,
+        (item.feed || DATA).id === 'grass' && item.brand
+          ? el('div', { class: 'trade', text: '种草品牌 ' + item.brand }) : null,
+        item.playback_unavailable ? el('small', { class: 'listing-note', text: '站内播放受限' }) : null,
         el('div', { class: 'metrics' }, [
           metric('heart', compact(item.likes), 'likes'),
           metric('chat', compact(item.comments)),
@@ -652,172 +665,170 @@
       feed.source_url || 'https://dy.huitun.com/app/#/video/ai_aweme';
   }
 
-  /* ▸ 分组与筛选 */
-  function applyFilters(items) {
+  /* ▸ 来源榜单与类目筛选 */
+  function matchingItems(items) {
     const word = state.keyword.trim().toLowerCase();
-    let out = items;
-    if (word) out = out.filter(it => [it.title, it.author, it.category].some(v => String(v || '').toLowerCase().includes(word)));
-    if (state.onlyNew) out = out.filter(it => it.fresh);
-    const order = ORDERS.find(o => o[0] === state.order) || ORDERS[0];
-    return out.slice().sort(order[2]);
+    return items.filter(item => (!state.onlyNew || item.fresh) && (!word ||
+      [item.title, item.author, item.category, item.product, item.brand, item.grass_category]
+        .some(value => String(value || '').toLowerCase().includes(word))));
   }
 
-  const folded = new Set(loadFolded());
-  function loadFolded() {
-    try { return JSON.parse(sessionStorage.getItem(FOLD_KEY) || '[]'); } catch (e) { return []; }
-  }
-  function saveFolded() {
-    try { sessionStorage.setItem(FOLD_KEY, JSON.stringify([...folded])); } catch (e) { /* 隐私模式等场景下存不了，忽略 */ }
-  }
-
-  function section(group, items, at, filtered) {
-    const node = el('section', { class: 'group', id: group.target, 'data-category-id': group.id });
-    const foldKey = group.root ? group.name : group.id;
-    let toggle = null;
-    if (items.length) {
-      if (folded.has(foldKey)) node.classList.add('off');
-      toggle = el('button', { class: 'fold', type: 'button', 'aria-label': '收起或展开' + group.name }, [icon('down')]);
-      toggle.addEventListener('click', () => {
-        node.classList.toggle('off');
-        if (node.classList.contains('off')) folded.add(foldKey); else folded.delete(foldKey);
-        saveFolded();
-      });
+  function withinSelection(items, exceptDimension) {
+    for (const [dimension, group] of selections) {
+      if (dimension !== exceptDimension) items = items.filter(item => group.ids.has(item.id));
     }
-    node.append(
-      el('div', { class: 'group-bar' }, [
-        el('h2', { text: group.name }),
-        group.loaded ? el('span', { class: 'pill', text: items.length + ' 条' }) : null,
-        group.rankDate ? el('time', { class: 'group-date', datetime: group.rankDate, text: group.rankDate }) : null,
-        el('span', { class: 'gap' }),
-        DATA !== OVERVIEW ? el('a', { class: 'ghost', href: huitunEntry(), target: '_blank', rel: 'noopener' }, ['在灰豚查看', icon('out')]) : null,
-        toggle
-      ]),
-      items.length ? el('div', { class: 'cards' }, items.map((item, index) => material(item, at + index))) :
-        el('p', { class: 'group-empty', text: !group.loaded ? '该子类目的榜单待同步' : (filtered ? '没有符合筛选条件的素材' : '该类目当天暂无素材') })
-    );
+    return items;
+  }
+
+  function availableOrders() {
+    return ORDERS.filter(([key]) => {
+      if (key === 'rank') return DATA !== OVERVIEW && ALL.some(item => item.source_rank > 0);
+      if (key === 'gmv' || key === 'sales') return DATA.id === 'goods' && ALL.some(item => has(item[key + '_value']));
+      return true;
+    });
+  }
+
+  function resetOrder() {
+    const orders = availableOrders();
+    state.order = orders[0][0];
+    ui.order.replaceChildren(...orders.map(([value, label]) => {
+      const text = value === 'rank' ? '灰豚排名 · ' + (DATA.id === 'goods' ? '销售额' : '点赞') : label;
+      return el('option', { value, text });
+    }));
+    ui.order.value = state.order;
+  }
+
+  function section(items) {
+    const name = selections.size ? [...selections.values()].map(group => group.name).join(' / ') :
+      DATA === OVERVIEW ? '全部视频' : (DATA.label || '全部视频') + ' · 全部';
+    const node = el('section', { class: 'group', id: 'ranked-results' });
+    node.append(el('div', { class: 'group-bar' }, [
+      el('h2', { text: name }),
+      el('span', { class: 'pill', text: items.length + ' 条' }),
+      typeof DATA.ai_only === 'boolean' ? el('span', { class: 'group-date', text: DATA.ai_only ? '近7天 · AI视频' : '近7天' }) : null,
+      DATA.rank_date ? el('time', { class: 'group-date', datetime: DATA.rank_date, text: DATA.rank_date }) : null,
+      el('span', { class: 'gap' }),
+      DATA !== OVERVIEW ? el('a', { class: 'ghost', href: huitunEntry(), target: '_blank', rel: 'noopener' }, ['在灰豚查看', icon('out')]) : null
+    ]));
+    if (items.length) node.append(el('div', { class: 'cards' }, items.map(material)));
     return node;
   }
 
-  function categoryButton(name, count, id) {
+  function categoryButton(name, total, attrs, current) {
     return el('button', {
-      class: 'tab', type: 'button', title: name, 'data-category-id': id,
-      'aria-current': String(id === (activeCategoryId ?? ''))
-    }, [el('span', { class: 'tab-label', text: name }), el('small', { text: count === null ? '—' : String(count) })]);
+      class: 'tab', type: 'button', title: name, 'aria-current': String(current), ...attrs,
+    }, [el('span', { class: 'tab-label', text: name }), el('small', { text: String(total) })]);
   }
 
-  function categoryBranch(group, filtered) {
-    const isExpanded = expandedCategories.has(group.id);
-    const count = group.loaded ? (filtered ? applyFilters(group.items).length : group.items.length) : null;
-    const category = categoryButton(group.name, count, group.id);
+  function categoryBranch(group, scope, singleDimension) {
+    const isExpanded = expandedCategories.has(group.key);
+    const ids = singleDimension && group.ranking ? group.ranking.keys() : group.ids;
+    let total = 0;
+    for (const id of ids) if (scope.has(id)) total++;
+    const button = categoryButton(group.name, total, { 'data-category': group.key },
+      selections.get(group.dimension) === group);
     const toggle = group.children.length ? el('button', {
-      class: 'branch-toggle', type: 'button', 'data-expand': group.id,
-      'aria-expanded': String(isExpanded), 'aria-label': (isExpanded ? '收起' : '展开') + group.name + '的子类目'
+      class: 'branch-toggle', type: 'button', 'data-expand': group.key,
+      'aria-expanded': String(isExpanded), 'aria-label': (isExpanded ? '收起' : '展开') + group.name + '的子类目',
     }, [icon('down')]) : null;
-    const children = isExpanded ? el('div', { class: 'category-children' },
-      group.children.map(child => categoryBranch(child, filtered))) : null;
-    return el('div', {}, [el('div', { class: 'category-row' }, [category, toggle]), children]);
+    return el('div', {}, [
+      el('div', { class: 'category-row' }, [button, toggle]),
+      isExpanded ? el('div', { class: 'category-children' }, group.children.map(child => categoryBranch(child, scope, singleDimension))) : null,
+    ]);
   }
 
-  function paintTabs() {
-    const filtered = Boolean(state.keyword.trim() || state.onlyNew);
+  function paintTabs(allMatches, categoryMatches) {
     const area = ui.tabstrip;
     const scrollTop = area.scrollTop;
-    const focused = area.contains(document.activeElement) ? document.activeElement : null;
-    area.replaceChildren(
-      categoryButton(FEEDS.length ? '全部类目' : '全部', filtered ? applyFilters(ALL).length : ALL.length, ''),
-      ...groups.map(group => categoryBranch(group, filtered))
-    );
+    const focus = area.contains(document.activeElement) ? document.activeElement.dataset : null;
+    const nodes = [categoryButton('全部类目', allMatches.length, { 'data-clear': 'all' }, !selections.size)];
+    for (const dimension of dimensions) {
+      const multiple = dimensions.length > 1;
+      const isOpen = openDimensions.has(dimension.id);
+      if (multiple) {
+        nodes.push(el('button', {
+          class: 'dimension-button', type: 'button', 'data-dimension': dimension.id, 'aria-expanded': String(isOpen),
+        }, [el('span', { text: dimension.label }), icon('down')]));
+        if (!isOpen) continue;
+      }
+      const otherGroups = [...selections].filter(([id]) => id !== dimension.id).map(([, group]) => group);
+      const available = withinSelection(categoryMatches, dimension.id);
+      const scope = new Set(available.map(item => item.id));
+      const children = dimension.groups.map(group => categoryBranch(group, scope, !otherGroups.length));
+      if (multiple) {
+        const oneRanking = otherGroups.length === 1 ? otherGroups[0].ranking : null;
+        const remaining = oneRanking ? available.filter(item => oneRanking.has(item.id)) : available;
+        children.unshift(categoryButton('全部', otherGroups.length ? remaining.length : allMatches.length,
+          { 'data-clear': dimension.id }, !selections.has(dimension.id)));
+        nodes.push(el('div', { class: 'category-children' }, children));
+      } else nodes.push(...children);
+    }
+    area.replaceChildren(...nodes);
     area.scrollTop = scrollTop;
-    if (focused) {
-      const key = focused.dataset.expand !== undefined ? 'expand' : 'categoryId';
-      const replacement = Array.from(area.querySelectorAll('button')).find(button => button.dataset[key] === focused.dataset[key]);
-      replacement?.focus({ preventScroll: true });
+    if (focus) {
+      const [key, value] = Object.entries(focus)[0] || [];
+      [...area.querySelectorAll('button')].find(button => button.dataset[key] === value)?.focus({ preventScroll: true });
     }
   }
 
   function paint() {
-    visible = [];
-    const filtered = Boolean(state.keyword.trim() || state.onlyNew);
-    const frag = document.createDocumentFragment();
-    const currentGroups = selectedSubcategory ? [selectedSubcategory] : groups;
-    currentGroups.forEach(group => {
-      const items = applyFilters(group.items);
-      if (!items.length && (filtered || FEEDS.length) && !selectedSubcategory) return;
-      const start = visible.length;
-      visible.push(...items);
-      frag.append(section(group, items, start, filtered));
-    });
-    ui.catalog.replaceChildren(frag);
-    ui.blank.classList.toggle('on', (filtered || Boolean(FEEDS.length)) && !visible.length && !selectedSubcategory);
-    paintTabs();
-    watchGroups();
+    const allMatches = matchingItems(ALL);
+    const categoryMatches = matchingItems(library);
+    const group = selections.size === 1 ? selections.values().next().value : null;
+    const scoped = selections.size ? withinSelection(categoryMatches) : allMatches;
+    const rankOption = ui.order.querySelector('option[value="rank"]');
+    if (rankOption) {
+      const scope = !selections.size ? '灰豚综合榜' : group?.ranking ? '灰豚分类榜' : '已采集作品';
+      rankOption.textContent = scope + ' · ' + (DATA.id === 'goods' ? '销售额' : '点赞');
+    }
+    let candidates = scoped;
+    let sortKey = state.order;
+    if (group?.ranking) candidates = scoped.filter(item => group.ranking.has(item.id));
+    if (sortKey === 'rank' && selections.size && !group?.ranking) sortKey = DATA.id === 'goods' ? 'gmv' : 'likes';
+    const comparator = sortKey === 'rank' && group?.ranking
+      ? (a, b) => group.ranking.get(a.id) - group.ranking.get(b.id)
+      : ORDERS.find(([key]) => key === sortKey)[2];
+    visible = candidates.slice().sort(comparator);
+    ui.catalog.replaceChildren(section(visible));
+    ui.blank.classList.toggle('on', !visible.length);
+    paintTabs(allMatches, categoryMatches);
   }
 
-  /* ▸ 类目导航 */
   function selectFeed(feed) {
-    if (feed === DATA && feed !== OVERVIEW) return;
     DATA = feed;
-    ALL = DATA.items;
-    expandedCategories.clear();
-    selectedSubcategory = null;
-    activeCategoryId = null;
+    ALL = feed.items || [];
+    library = sourceItems(feed);
+    loadGroups();
+    resetOrder();
     ui.sourceNav.querySelectorAll('button').forEach(button => {
       button.setAttribute('aria-pressed', String(button.value === feed.id));
     });
     ui.tabstrip.scrollTop = 0;
     window.scrollTo({ top: 0, behavior: 'instant' });
-    loadGroups();
     paintFeedStats();
     paint();
   }
 
-  function markTab(id) {
-    activeCategoryId = id;
-    ui.tabstrip.querySelectorAll('.tab').forEach(tab => {
-      tab.setAttribute('aria-current', String(tab.dataset.categoryId === (id ?? '')));
-    });
-  }
-
   ui.tabstrip.addEventListener('click', event => {
-    const toggle = event.target.closest('[data-expand]');
-    if (toggle) {
-      const id = toggle.dataset.expand;
-      if (expandedCategories.has(id)) expandedCategories.delete(id); else expandedCategories.add(id);
-      paintTabs();
+    const button = event.target.closest('button');
+    if (!button) return;
+    const { dimension, expand, clear, category } = button.dataset;
+    if (dimension || expand) {
+      const opened = dimension ? openDimensions : expandedCategories;
+      const key = dimension || expand;
+      if (opened.has(key)) opened.delete(key); else opened.add(key);
+      paintTabs(matchingItems(ALL), matchingItems(library));
       return;
     }
-
-    const tab = event.target.closest('.tab');
-    if (!tab) return;
-    const group = categoryById.get(tab.dataset.categoryId);
-    const previousSubcategory = selectedSubcategory;
-    selectedSubcategory = group && (!group.root || (FEEDS.length && !group.items.length)) ? group : null;
-    markTab(group?.id ?? null);
-    if (selectedSubcategory !== previousSubcategory) paint();
-
-    if (!group) {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
+    if (clear === 'all') selections.clear();
+    else if (clear) selections.delete(clear);
+    else if (category) {
+      const group = categoriesByKey.get(category);
+      if (group) selections.set(group.dimension, group);
     }
-    const target = byId(group.target);
-    if (!target) return;
-    target.classList.remove('off');
-    folded.delete(group.root ? group.name : group.id);
-    saveFolded();
-    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    paint();
+    window.scrollTo({ top: 0, behavior: 'instant' });
   });
-
-  /* 观察吸顶区下沿经过的一级类目 */
-  let spy = null;
-  function watchGroups() {
-    const offset = measure() + 18;
-    if (spy) spy.disconnect();
-    if (selectedSubcategory || !('IntersectionObserver' in window)) return;
-    const bottom = Math.max(0, window.innerHeight - offset - 4);
-    const onEnter = entries => entries.filter(entry => entry.isIntersecting).forEach(entry => markTab(entry.target.dataset.categoryId));
-    spy = new IntersectionObserver(onEnter, { rootMargin: '-' + offset + 'px 0px -' + bottom + 'px 0px' });
-    ui.catalog.querySelectorAll('.group').forEach(node => spy.observe(node));
-  }
 
   /* 吸顶高度随窗口变化，写进 CSS 变量供定位使用 */
   function measure() {
@@ -827,12 +838,7 @@
     document.documentElement.style.setProperty('--bar', toolbarHeight + 'px');
     return headerHeight + toolbarHeight;
   }
-  let resizeTimer;
-  window.addEventListener('resize', () => {
-    measure();
-    clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(watchGroups, 200);
-  });
+  window.addEventListener('resize', measure);
 
   /* ▸ 详情弹层 */
   const fact = (k, v) => el('div', {}, [el('dt', { text: k }), el('dd', { text: v })]);
@@ -847,7 +853,13 @@
     const sheet = el('div', {}, [
       el('h2', { text: it.title || '未命名素材' }),
       el('dl', { class: 'facts' }, [
-        fact('类目', (it.category || '—') + (it.rank ? ' · 第 ' + it.rank + ' 名' : '')),
+        fact('视频类型', it.category || '—'),
+        it.source_rank ? fact('来源总榜', (feed.label || '') + ' · 第 ' + it.source_rank + ' 名') : null,
+        it.product ? fact('商品', it.product) : null,
+        it.brand ? fact('品牌', it.brand) : null,
+        it.grass_category ? fact('种草类目', it.grass_category) : null,
+        has(it.sales) ? fact('销量', it.sales) : null,
+        has(it.gmv) ? fact('销售额', it.gmv) : null,
         fact('达人', (it.author || '—') + fans),
         fact('发布', published)
       ]),
@@ -880,7 +892,8 @@
     } else if (it.player_url) {
       ui.screen.replaceChildren(el('iframe', { src: it.player_url, title: it.title || '视频', allow: 'autoplay; fullscreen; encrypted-media', allowfullscreen: true, referrerpolicy: 'no-referrer' }));
     } else {
-      ui.screen.replaceChildren(el('div', { class: 'notice', text: DATA.demo ? '示例数据没有可播放的视频，采集后就能在线播放' : '这条素材没有可播放地址，请到抖音查看原视频' }));
+      ui.screen.replaceChildren(el('div', { class: 'notice', text: it.playback_unavailable ? '此作品当前无法在站内播放，可前往抖音查看' :
+        DATA.demo ? '示例数据没有可播放的视频，采集后就能在线播放' : '这条素材没有可播放地址，请到抖音查看原视频' }));
     }
     ui.sheet.replaceChildren(sheetOf(it));
     ui.back.disabled = index === 0;
@@ -945,7 +958,6 @@
     const word = e.target.value;
     typeTimer = setTimeout(() => { state.keyword = word; paint(); }, 160);
   });
-  ui.order.replaceChildren(...ORDERS.map(([key, label]) => el('option', { value: key, text: label })));
   ui.order.addEventListener('change', e => { state.order = e.target.value; paint(); });
   ui.onlyNew.addEventListener('click', () => {
     state.onlyNew = !state.onlyNew;
@@ -981,63 +993,85 @@
   /* ▸ 启动 */
   document.querySelectorAll('[data-icon]').forEach(node => node.prepend(icon(node.dataset.icon)));
 
+  function sourceItems(feed) {
+    const items = new Map();
+    for (const item of [...(feed.items || []), ...(feed.extra_items || [])]) {
+      if (!items.has(item.id)) items.set(item.id, item);
+    }
+    return [...items.values()];
+  }
+
+  function sourceDimensions(feed) {
+    if (Array.isArray(feed.dimensions)) return feed.dimensions;
+    // 旧版快照只保存视频类目，没有商品类目映射。
+    if (feed.id === 'goods') return [];
+    const items = sourceItems(feed);
+    const names = feed.categories || [...new Set(items.map(item => item.category).filter(Boolean))];
+    const tree = feed.category_tree || names.map(name => ({ id: name, name }));
+    const members = {};
+    function visit(node, root) {
+      const ids = new Set(root ? items.filter(item => item.category === node.name).map(item => item.id) :
+        (feed.subcategory_items?.[node.id] || []).map(([id]) => id));
+      for (const child of node.children || []) for (const id of visit(child, false)) ids.add(id);
+      members[node.id] = [...ids];
+      return ids;
+    }
+    for (const root of tree) visit(root, true);
+    return [{ id: 'video', label: '视频分类', category_tree: tree, category_items: members }];
+  }
+
   function combineFeeds(feeds) {
     const items = new Map();
     const extras = new Map();
-    const categories = new Map();
-    const dates = {};
+    const combinedDimensions = new Map();
     for (const feed of feeds) {
-      for (const item of feed.items) {
+      for (const item of feed.items || []) {
         if (!items.has(item.id)) items.set(item.id, { ...item, feed });
       }
       for (const item of feed.extra_items || []) {
         if (!extras.has(item.id)) extras.set(item.id, { ...item, feed });
       }
-      for (const [id, entries] of Object.entries(feed.subcategory_items || {})) {
-        if (!categories.has(id)) categories.set(id, new Map());
-        const linked = categories.get(id);
-        for (const [videoId, rank] of entries) {
-          if (!linked.has(videoId)) linked.set(videoId, rank);
+      for (const dimension of sourceDimensions(feed)) {
+        let combined = combinedDimensions.get(dimension.id);
+        if (!combined) {
+          combined = { id: dimension.id, label: dimension.label, category_tree: dimension.category_tree, category_items: {} };
+          combinedDimensions.set(dimension.id, combined);
         }
-        const date = feed.subcategory_rank_dates?.[id] || feed.rank_date;
-        if (date > (dates[id] || '')) dates[id] = date;
+        for (const [id, ids] of Object.entries(dimension.category_items || {})) {
+          combined.category_items[id] = [...new Set([...(combined.category_items[id] || []), ...ids])];
+        }
       }
     }
     return {
-      ...feeds[0], id: 'all', label: '全部',
-      items: [...items.values()],
-      extra_items: [...extras.values()].filter(item => !items.has(item.id)),
-      subcategory_items: Object.fromEntries([...categories].map(([id, entries]) => [id, [...entries]])),
-      subcategory_rank_dates: dates,
+      id: 'all', label: '全部', items: [...items.values()],
+      extra_items: [...extras.values()].filter(item => !items.has(item.id)), dimensions: [...combinedDimensions.values()],
+      rank_date: feeds[0]?.rank_date, date_label: feeds[0]?.date_label, updated: feeds[0]?.updated,
+      ai_only: feeds.every(feed => feed.ai_only === true) ? true : undefined,
     };
   }
 
   function loadGroups() {
-    const order = Array.isArray(DATA.categories) ? DATA.categories : [...new Set(ALL.map(item => item.category))];
-    const tree = Array.isArray(DATA.category_tree) ? DATA.category_tree : order.map((name, index) => ({ id: 'root-' + index, name }));
-    const videos = new Map([...ALL, ...(DATA.extra_items || [])].map(item => [item.id, item]));
-    const bucket = new Map();
-    ALL.forEach(item => bucket.set(item.category, (bucket.get(item.category) || []).concat(item)));
-    categoryById.clear();
-
-    function createGroup(category, root, target) {
-      const id = String(category.id ?? category.name);
-      const items = root ? (bucket.get(category.name) || []) :
-        (DATA.subcategory_items?.[id] || []).flatMap(([videoId, rank]) => {
-          const item = videos.get(videoId);
-          return item ? [{ ...item, rank, category: category.name }] : [];
-        });
-      const loaded = root || Object.hasOwn(DATA.subcategory_items || {}, id);
-      const group = {
-        id, name: category.name, root, target, items, loaded,
-        rankDate: !root && loaded ? DATA.subcategory_rank_dates?.[id] || DATA.rank_date || '' : '',
-        children: (category.children || []).map(child => createGroup(child, false, 'subcategory')),
-      };
-      categoryById.set(id, group);
-      return group;
-    }
-
-    groups = tree.map((category, index) => createGroup(category, true, 'g' + index));
+    selections.clear();
+    expandedCategories.clear();
+    openDimensions.clear();
+    categoriesByKey.clear();
+    dimensions = sourceDimensions(DATA).map(dimension => {
+      function makeGroup(node) {
+        const id = String(node.id);
+        const key = dimension.id + '/' + id;
+        const group = {
+          key, name: node.name, dimension: dimension.id,
+          ids: new Set(dimension.category_items?.[id] || []),
+          ranking: dimension.category_rankings?.[id] ? new Map(
+            dimension.category_rankings[id].map((videoId, index) => [videoId, index + 1])
+          ) : null,
+          children: (node.children || []).map(makeGroup),
+        };
+        categoriesByKey.set(key, group);
+        return group;
+      }
+      return { id: dimension.id, label: dimension.label, groups: (dimension.category_tree || []).map(makeGroup) };
+    });
   }
 
   function paintFeedStats() {
@@ -1047,7 +1081,7 @@
     );
     ui.tally.replaceChildren(
       el('div', {}, [el('b', { text: ALL.length.toLocaleString('en-US') }), el('span', { text: '素材' })]),
-      el('div', { class: 'cats' }, [el('b', { text: String(groups.length) }), el('span', { text: '类目' })]),
+      el('div', { class: 'cats' }, [el('b', { text: String(dimensions.reduce((sum, dimension) => sum + dimension.groups.length, 0)) }), el('span', { text: '类目' })]),
       el('div', { class: 'date' }, [el('b', { text: DATA.date_label || '—' }), el('span', { text: '已更新' })])
     );
   }
@@ -1073,6 +1107,8 @@
     return button;
   }));
   loadGroups();
+  resetOrder();
+  measure();
   paintFeedStats();
   paint();
 })();
