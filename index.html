@@ -212,7 +212,31 @@
   .mat:hover,.mat:focus-visible{transform:translateY(-2px);border-color:#3b4254}
   .cover{position:relative;aspect-ratio:9/16;overflow:hidden;background:linear-gradient(160deg,#1c2029,#0f1218)}
   .cover img{display:block;width:100%;height:100%;object-fit:cover;object-position:center}
-  .fallback{position:absolute;top:calc(50% + 32px);left:12px;right:12px;color:var(--ink2);font-size:12px;text-align:center}
+  .cover-visual{position:relative;width:100%;height:100%;overflow:hidden}
+  .cover-visual img{position:absolute;inset:0;opacity:0}
+  .cover-visual img.cover-loaded{opacity:1}
+  .title-cover{
+    position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;gap:8px;
+    overflow:hidden;isolation:isolate;padding:14px 14px 36px;
+    color:#f5f7fc;
+    background:radial-gradient(ellipse at 96% 12%,hsl(var(--cover-hue) 64% 40% / .62),transparent 67%),
+      linear-gradient(156deg,hsl(var(--cover-hue) 36% 20%),#111723 78%);
+  }
+  .title-cover::before{
+    content:"";position:absolute;z-index:-1;top:13%;right:-26%;width:98%;aspect-ratio:1;
+    border:1px solid rgba(255,255,255,.16);border-radius:50%;
+    box-shadow:0 0 0 12px rgba(255,255,255,.035),0 0 0 25px rgba(255,255,255,.025);
+  }
+  .title-cover strong{
+    font-size:clamp(14px,1.45vw,22px);line-height:1.28;font-weight:650;overflow:hidden;overflow-wrap:anywhere;
+    display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;
+  }
+  .title-cover small{
+    color:#d2dced;font-size:11px;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  }
+  .cover-visual:not(.has-cover-image) ~ .go{top:38px;left:auto;right:8px;width:30px;height:30px;margin:0}
+  .screen .title-cover{padding:clamp(20px,4vw,40px)}
+  .screen .title-cover strong{font-size:clamp(20px,3vw,30px);-webkit-line-clamp:6;line-clamp:6}
   .badge{position:absolute;font-size:11px;line-height:1;padding:4px 7px;border-radius:6px;font-variant-numeric:tabular-nums}
   .badge.rank{left:8px;top:8px;color:#fff;background:rgba(0,0,0,.6);border:1px solid rgba(255,255,255,.14)}
   .badge.rank.hot{background:var(--rose);border-color:transparent;font-weight:700}
@@ -592,26 +616,44 @@
     return item.origin_url?.startsWith('https://www.douyin.com/note/');
   }
 
-  function coverImage(item, attributes, placeholder) {
+  function coverVisual(item, attributes) {
     const original = isNote(item) ? NOTE_COVERS[item.id] : null;
     const sources = [...new Set([original?.expires > Date.now() ? original.url : '', item.cover].filter(Boolean))];
-    if (!sources.length) return placeholder();
+    const author = String(item.author || '').trim();
+    const caption = String(item.title || '').trim();
+    const title = /^[-—]*$/.test(caption) ? author || item.category || '素材' : caption;
+    const details = [item.category, author !== title ? author : ''].filter(Boolean).join(' · ');
+    const lastDigit = Number(String(item.id).slice(-1)) || 0;
+    const hue = [215, 165, 326, 29][lastDigit % 4];
+    const poster = el('div', { class: 'title-cover', style: '--cover-hue:' + hue }, [
+      el('strong', { text: title }),
+      details ? el('small', { text: details }) : null,
+    ]);
+    const visual = el('div', { class: 'cover-visual' }, [poster]);
+    if (!attributes.alt) visual.setAttribute('aria-hidden', 'true');
+    if (!sources.length) return visual;
     const img = el('img', { decoding: 'async', referrerpolicy: 'no-referrer', ...attributes });
     function loadNextCover() {
       const src = sources.shift();
       if (src) img.src = src;
-      else img.replaceWith(placeholder());
+      else img.remove();
     }
+    img.addEventListener('load', () => {
+      img.classList.add('cover-loaded');
+      visual.classList.add('has-cover-image');
+      poster.hidden = true;
+    }, { once: true });
     img.addEventListener('error', loadNextCover);
+    visual.append(img);
     loadNextCover();
-    return img;
+    return visual;
   }
 
   /* ▸ 卡片 */
   function material(item, index) {
     const cover = el('div', { class: 'cover' });
     cover.append(
-      coverImage(item, { alt: '', loading: 'lazy' }, () => el('div', { class: 'fallback', text: '封面暂不可用' })),
+      coverVisual(item, { alt: '', loading: 'lazy' }),
       el('span', { class: 'badge rank' + (count(item.rank) <= 3 ? ' hot' : ''), text: 'No.' + (count(item.rank) || '–') }),
       el('span', { class: 'badge flag ' + (item.fresh ? 'new' : 'ai'), text: item.fresh ? 'NEW' : 'AI' }),
       isNote(item) ? el('span', { class: 'go note-mark', text: '图文', 'aria-hidden': 'true' }) : icon('play', 'go')
@@ -873,8 +915,7 @@
     if (!it) return;
     cursor = index;
     if (isNote(it)) {
-      ui.screen.replaceChildren(coverImage(it, { class: 'note-preview', alt: '图文封面' },
-        () => el('div', { class: 'notice', text: '这条图文的预览暂不可用，请到抖音查看原图' })));
+      ui.screen.replaceChildren(coverVisual(it, { class: 'note-preview', alt: '图文封面' }));
     } else if (it.video_url) {
       ui.screen.replaceChildren(el('video', { src: it.video_url, controls: true, autoplay: true, loop: true, playsinline: true }));
     } else if (it.player_url) {
